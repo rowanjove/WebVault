@@ -327,14 +327,14 @@ fn url_origin_string(u: url::Url) -> String {
 }
 
 fn with_replay_token(url: &str, token: &str) -> String {
-    if token.is_empty() || url.contains("t=") {
+    let target = url.split('#').next().unwrap_or(url);
+    let fragment = &url[target.len()..];
+    let query = target.split_once('?').map(|(_, value)| value);
+    if token.is_empty() || query.is_some_and(|q| q.split('&').any(|p| p.starts_with("t="))) {
         return url.to_string();
     }
-    if url.contains('?') {
-        format!("{}&t={}", url, token)
-    } else {
-        format!("{}?t={}", url, token)
-    }
+    let separator = if query.is_some() { '&' } else { '?' };
+    format!("{target}{separator}t={token}{fragment}")
 }
 
 fn rewrite_css_urls(capture_id: &str, css_url: &str, css: &str, token: &str) -> String {
@@ -657,6 +657,24 @@ async fn api_health() -> Json<serde_json::Value> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn replay_query_and_fragment_survive_rewriting() {
+        let url = "/replay/c/https://example.com/logo.svg?format=svg#shape";
+        let tagged = with_replay_token(url, "abc");
+        assert_eq!(tagged, "/replay/c/https://example.com/logo.svg?format=svg&t=abc#shape");
+        assert_eq!(with_replay_token(&tagged, "abc"), tagged);
+        assert_eq!(with_replay_token(url, ""), url);
+    }
+
+    #[test]
+    fn css_replay_keeps_inline_resources_and_resolves_paths() {
+        let css = "a{background:url('../art.svg?height=2#icon')}b{mask:url(#part)}c{src:url(data:text/plain,ok)}";
+        let result = rewrite_css_urls("c", "https://example.com:8443/css/main.css", css, "abc");
+        assert!(result.contains("/replay/c/https://example.com:8443/art.svg?height=2&t=abc#icon"));
+        assert!(result.contains("url(#part)"));
+        assert!(result.contains("url(data:text/plain,ok)"));
+    }
 
     #[tokio::test]
     async fn test_replay_server_startup_and_routes() {

@@ -312,7 +312,7 @@ impl WarcReader {
         let mut target_uri = None;
         let mut content_type = "application/octet-stream".to_string();
         let mut payload_digest = None;
-        let mut content_length = 0;
+        let mut content_length = None;
         let mut extra_headers = HashMap::new();
 
         for line in lines {
@@ -330,7 +330,11 @@ impl WarcReader {
                     "warc-target-uri" => target_uri = Some(v.to_string()),
                     "content-type" => content_type = v.to_string(),
                     "warc-payload-digest" => payload_digest = Some(v.to_string()),
-                    "content-length" => content_length = v.parse::<usize>().unwrap_or(0),
+                    "content-length" => {
+                        anyhow::ensure!(content_length.is_none(), "Duplicate WARC Content-Length");
+                        anyhow::ensure!(v.bytes().all(|b| b.is_ascii_digit()), "Invalid WARC Content-Length");
+                        content_length = Some(v.parse::<usize>().context("Invalid WARC Content-Length")?);
+                    }
                     _ => {
                         extra_headers.insert(k.to_string(), v.to_string());
                     }
@@ -338,8 +342,11 @@ impl WarcReader {
             }
         }
 
-        let end_idx = (content_start + content_length).min(data.len());
-        let content = data[content_start..end_idx].to_vec();
+        let length = content_length.context("Missing WARC Content-Length")?;
+        let content = data[content_start..]
+            .get(..length)
+            .context("Truncated WARC record content")?
+            .to_vec();
 
         Ok(WarcRecord {
             record_type,
@@ -436,6 +443,23 @@ impl WarcReader {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn rejects_inconsistent_record_lengths() {
+        for header in ["X-Other: 1", "Content-Length: invalid", "Content-Length: 4",
+                       "Content-Length: 3\r\ncontent-length: 3", "Content-Length: 18446744073709551615"] {
+            let wire = format!("WARC/1.1\r\n{header}\r\n\r\nabc");
+            assert!(WarcReader::parse_record(wire.as_bytes()).is_err(), "{header}");
+        }
+    }
+
+    #[test]
+    fn honors_zero_and_binary_content_without_consuming_next_record() {
+        let wire = b"WARC/1.0\r\nContent-Length: 0\r\n\r\n\r\n\r\n";
+        assert!(WarcReader::parse_record(wire).unwrap().content.is_empty());
+        let wire = b"WARC/1.1\r\nContent-Length: 3\r\n\r\n\x00\xffA\r\n\r\nWARC/1.1";
+        assert_eq!(WarcReader::parse_record(wire).unwrap().content, b"\x00\xffA");
+    }
 
     #[test]
     fn test_warc_serialization_and_parse() {
