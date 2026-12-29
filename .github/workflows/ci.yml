@@ -42,3 +42,29 @@ jobs:
         run: |
           cargo check --manifest-path src-tauri/Cargo.toml
           cargo test --manifest-path src-tauri/Cargo.toml
+      - name: Build Windows binaries for manual release verification
+        if: github.event_name != 'pull_request'
+        run: pnpm tauri build --bundles nsis,msi
+      - name: Stage versioned artifacts
+        if: github.event_name != 'pull_request'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $v = (Get-Content package.json -Raw | ConvertFrom-Json).version
+          $bin = 'src-tauri/target/release'
+          $exe = Get-Item "$bin/webvault.exe"
+          if ($exe.VersionInfo.ProductVersion -ne $v) { throw 'Wrong application version' }
+          New-Item -ItemType Directory -Path packages | Out-Null
+          Copy-Item $exe.FullName "packages/WebVault-$v.exe"
+          Copy-Item "$bin/bundle/nsis/*-setup.exe" "packages/WebVault-$v-Setup.exe"
+          Copy-Item "$bin/bundle/msi/*.msi" "packages/WebVault-$v-Setup.msi"
+          $artifacts = @(Get-ChildItem packages -File)
+          if ($artifacts.Count -ne 3) { throw 'Missing Windows bundles' }
+          $artifacts | ForEach-Object { (Get-FileHash $_.FullName).Hash.ToLowerInvariant() + '  ' + $_.Name } |
+            Set-Content packages/SHA256SUMS.txt -Encoding ascii
+      - uses: actions/upload-artifact@v4
+        if: github.event_name != 'pull_request'
+        with:
+          name: WebVault-Windows
+          path: packages/*
+          if-no-files-found: error

@@ -295,7 +295,7 @@ export const Settings: React.FC = () => {
             关于 WebVault
           </div>
           <div className="grid grid-cols-2 gap-3 pt-1 text-sm text-neutral-300">
-            <div>版本：v0.1.1</div>
+            <div>版本：v0.1.2</div>
             <div>归档格式：WARC 1.1 / WACZ 1.1.1</div>
             <div>存储引擎：SQLite (WAL + FTS5)</div>
             <div>沙箱环境：127.0.0.1 隔离代理</div>

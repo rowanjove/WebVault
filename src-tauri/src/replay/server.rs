@@ -650,7 +650,7 @@ async fn api_health() -> Json<serde_json::Value> {
     Json(json!({
         "status": "ok",
         "service": "WebVault Local Web Time Machine",
-        "version": "0.1.1"
+        "version": env!("CARGO_PKG_VERSION")
     }))
 }
 

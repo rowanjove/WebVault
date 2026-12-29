@@ -52,7 +52,7 @@ pub async fn handle_cli(args: Vec<String>) -> Result<bool> {
             Ok(true)
         }
         "--version" | "-V" | "-v" | "version" => {
-            println!("WebVault Local Web Time Machine v0.1.1");
+            println!("WebVault Local Web Time Machine v{}", env!("CARGO_PKG_VERSION"));
             Ok(true)
         }
         "stats" => {
@@ -259,7 +259,7 @@ pub async fn handle_cli(args: Vec<String>) -> Result<bool> {
 
 fn print_help() {
     println!(
-        r#"WebVault - Local Web Time Machine (v0.1.1)
+        r#"WebVault - Local Web Time Machine (v{})
 High-Fidelity Offline Archiving, Replay & Time-Travel Engine
 
 Usage:
@@ -280,7 +280,7 @@ Examples:
   webvault capture https://news.ycombinator.com/ --autoscroll
   webvault search "AI Agent"
   webvault export cap_123 --format html
-"#
+"#, env!("CARGO_PKG_VERSION")
     );
 }
 
